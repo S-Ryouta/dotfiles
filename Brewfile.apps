@@ -1,0 +1,8 @@
+cask "devtoys"
+cask "font-hack-nerd-font"
+cask "gcloud-cli"
+cask "ngrok"
+cask "rancher"
+cask "raycast" if Hardware::CPU.arm?
+cask "session-manager-plugin"
+cask "warp"
