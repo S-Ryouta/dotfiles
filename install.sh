@@ -1,25 +1,28 @@
 #!/bin/bash
-
-# ホームディレクトリにシンボリックリンクを作成
-ln -sf ~/workspace/dotfiles/bash/.bashrc ~/.bashrc
-ln -sf ~/workspace/dotfiles/bash/.bash_profile ~/.bash_profile
-ln -sf ~/workspace/dotfiles/bash/.bash_aliases ~/.bash_aliases
-
-# Gitの設定をホームディレクトリにリンク
-ln -sf ~/workspace/dotfiles/git/.gitconfig ~/.gitconfig
-
-# Homebrewがインストールされているか確認し、インストール
-if ! command -v brew &> /dev/null; then
-  echo "Homebrew is not installed. Please install Homebrew first."
-else
-  # Brewfileを使ってパッケージをインストール
-  if [ -f ~/workspace/dotfiles/Brewfile ]; then
-    echo "Installing packages from Brewfile..."
-    brew bundle --file=~/workspace/dotfiles/Brewfile
-  else
-    echo "Brewfile not found. Skipping Homebrew package installation."
+set -euo pipefail
+root=$(cd "$(dirname "$0")" && pwd -P)
+backup="$HOME/.dotfiles-backups/$(date +%Y%m%d-%H%M%S)-$$"
+umask 077
+git config --file "$root/git/.gitconfig" --list >/dev/null
+append() {
+  local target="$HOME/$1" line="$2"
+  if [ -L "$target" ]; then
+    echo "Refusing to edit symlink: $target" >&2
+    exit 1
   fi
+  if [ -f "$target" ] && grep -Fqx -- "$line" "$target"; then return; fi
+  mkdir -p "$backup"
+  if [ -f "$target" ]; then cp -p "$target" "$backup/$1"; else echo "$1" >> "$backup/created"; fi
+  printf '\n%s\n' "$line" >> "$target"
+  echo "Updated $target"
+}
+printf -v quoted '%q' "$root"
+append .zshrc "DOTFILES_ROOT=$quoted; . \"\$DOTFILES_ROOT/shell/init.sh\""
+append .bashrc "DOTFILES_ROOT=$quoted; . \"\$DOTFILES_ROOT/bash/.bashrc\""
+if ! grep -qsE '^[[:space:]]*(source|[.])[[:space:]].*bashrc' "$HOME/.bash_profile"; then
+  append .bash_profile ". $quoted/bash/.bash_profile"
 fi
-
-# 必要に応じて、依存するパッケージのインストールなどを行う
-echo "Dotfiles have been linked! Please reload your shell."
+if ! git config --file "$HOME/.gitconfig" --get-all include.path | grep -Fxq "$root/git/.gitconfig"; then
+  append .gitconfig "$(printf '[include]\n    path = "%s/git/.gitconfig"' "$root")"
+fi
+if [ -d "$backup" ]; then echo "Backup: $backup"; fi
